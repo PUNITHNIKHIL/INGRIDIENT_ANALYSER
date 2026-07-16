@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ingredient Ledger — Offline</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="app-header">
+    <div class="logo-box">🧪</div>
+    <div>
+      <h1>Ingredient Ledger</h1>
+      <div class="tagline">read every label, in plain language — scan with your camera</div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="nav-btn" data-tab="scan">Scan</button>
+    <button class="nav-btn" data-tab="report">Report</button>
+    <button class="nav-btn" data-tab="compare">Compare</button>
+    <button class="nav-btn" data-tab="assistant">Assistant</button>
+    <button class="nav-btn" data-tab="history">History</button>
+    <button class="nav-btn" data-tab="profile">Profile</button>
+  </nav>
+
+  <!-- SCAN -->
+  <section id="tab-scan" class="tab-panel">
+    <div class="card">
+      <h3>Scan a product</h3>
+
+      <label class="field-label">Product name</label>
+      <div class="scan-field-row">
+        <input type="text" id="productName" placeholder="Scan the front of the pack to fill this in" readonly>
+        <button type="button" class="btn-secondary scan-trigger" data-target="name">📷 Scan name</button>
+      </div>
+      <div id="nameVerifyBadge" class="verify-badge" style="display:none;"></div>
+      <p class="field-hint"><a href="#" id="nameManualToggle">Can't use a camera? Type the name manually instead.</a></p>
+
+      <label class="field-label" style="margin-top:16px;">Ingredient list</label>
+      <div class="scan-field-row">
+        <textarea id="ingredientsText" rows="5" placeholder="Scan the ingredients panel, or type/paste it here (comma or line separated)"></textarea>
+        <button type="button" class="btn-secondary scan-trigger" data-target="ingredients">📷 Scan ingredients</button>
+      </div>
+      <div id="ingredientsVerifyBadge" class="verify-badge" style="display:none;"></div>
+      <p class="field-hint">You can edit the recognized text to fix OCR mistakes before analyzing.</p>
+
+      <label style="display:flex; align-items:center; gap:8px; margin-top:16px; font-size:13px;">
+        <input type="checkbox" id="includeNutrition" style="width:auto;"> Add nutrition facts (per serving) for a more complete score
+      </label>
+      <div id="nutritionScanRow" style="display:none; margin-top:8px;">
+        <button type="button" class="btn-secondary scan-trigger" data-target="nutrition">📷 Scan nutrition label</button>
+        <span class="field-hint" style="display:block; margin-top:6px;">Fills in the fields below automatically — double-check the numbers, OCR on small print isn't perfect.</span>
+      </div>
+      <div id="nutritionFields" class="nutrition-grid" style="display:none; margin-top:10px;">
+        <div><label class="field-label">Calories</label><input type="number" id="nCalories" min="0"></div>
+        <div><label class="field-label">Sugar (g)</label><input type="number" id="nSugar" min="0" step="0.5"></div>
+        <div><label class="field-label">Sodium (mg)</label><input type="number" id="nSodium" min="0"></div>
+        <div><label class="field-label">Sat. fat (g)</label><input type="number" id="nSatFat" min="0" step="0.5"></div>
+        <div><label class="field-label">Protein (g)</label><input type="number" id="nProtein" min="0" step="0.5"></div>
+        <div><label class="field-label">Fiber (g)</label><input type="number" id="nFiber" min="0" step="0.5"></div>
+      </div>
+
+      <div id="scanError" class="error-text"></div>
+      <div id="scanSuccess" class="success-text"></div>
+      <button class="btn-primary" id="analyzeBtn" style="margin-top:14px;">Analyze ingredients</button>
+    </div>
+  </section>
+
+  <!-- CAMERA / OCR MODAL -->
+  <div id="scanModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="scanModalTitle">Scan</h3>
+        <button type="button" class="btn-icon" id="scanModalClose">✕</button>
+      </div>
+
+      <div id="scanModalBody">
+
+        <!-- Step 1: camera / upload -->
+        <div id="scanStepCamera">
+          <div class="camera-wrap">
+            <video id="scanVideo" autoplay playsinline muted></video>
+            <canvas id="scanCanvas" style="display:none;"></canvas>
+          </div>
+          <p id="scanCameraError" class="error-text"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="scanCaptureBtn">Capture photo</button>
+            <button type="button" class="btn-secondary" id="scanSwitchCamBtn">🔄 Switch camera</button>
+          </div>
+          <p class="field-hint center" style="margin-top:12px;">No camera access? <label class="upload-link" for="scanFileInput">upload a photo instead</label>.</p>
+          <input type="file" id="scanFileInput" accept="image/*" capture="environment" style="display:none;">
+        </div>
+
+        <!-- Step 2: preview captured photo -->
+        <div id="scanStepPreview" style="display:none;">
+          <div class="camera-wrap">
+            <img id="scanPreviewImg" alt="Captured photo">
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="scanUsePhotoBtn">Use this photo</button>
+            <button type="button" class="btn-secondary" id="scanRetakeBtn">Retake</button>
+          </div>
+        </div>
+
+        <!-- Step 3: OCR progress -->
+        <div id="scanStepOcr" style="display:none;">
+          <div class="ocr-progress-wrap">
+            <div class="ocr-progress-bar"><div id="scanOcrProgressFill" class="ocr-progress-fill"></div></div>
+            <p id="scanOcrStatus" class="muted small center">Reading text…</p>
+          </div>
+        </div>
+
+        <!-- Step 4: review recognized text -->
+        <div id="scanStepReview" style="display:none;">
+          <label class="field-label">Recognized text — edit to fix any mistakes</label>
+          <textarea id="scanReviewText" rows="6"></textarea>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="scanInsertBtn">Use this text</button>
+            <button type="button" class="btn-secondary" id="scanRetakeFromReviewBtn">Retake photo</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT -->
+  <section id="tab-report" class="tab-panel">
+    <div id="reportContent"></div>
+  </section>
+
+  <!-- COMPARE -->
+  <section id="tab-compare" class="tab-panel">
+    <div class="card">
+      <h3>Compare two products</h3>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <select id="compareA" style="flex:1; min-width:180px;"></select>
+        <select id="compareB" style="flex:1; min-width:180px;"></select>
+      </div>
+    </div>
+    <div id="compareResult"></div>
+  </section>
+
+  <!-- ASSISTANT -->
+  <section id="tab-assistant" class="tab-panel">
+    <div class="card">
+      <h3>Ask about an ingredient or product</h3>
+      <select id="assistantProduct"></select>
+    </div>
+    <div class="card chat-box">
+      <div id="chatMessages" class="chat-messages"></div>
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" placeholder='e.g. "what does sodium benzoate do?" or "is this safe for diabetics?"'>
+        <button class="btn-primary" id="chatSend">Send</button>
+      </div>
+    </div>
+    <p class="footer-note">This runs on keyword matching against the local database and the selected product's saved analysis — not a general AI model, so it works fully offline.</p>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" class="tab-panel">
+    <div class="card">
+      <h3>Insights</h3>
+      <div id="historyStats"></div>
+    </div>
+    <div class="card">
+      <h3>Scan history</h3>
+      <div id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="tab-profile" class="tab-panel">
+    <div class="card">
+      <h3>Health conditions</h3>
+      <div id="conditionChips"></div>
+    </div>
+    <div class="card">
+      <h3>Diet</h3>
+      <div class="diet-row">
+        <button class="diet-btn" data-diet="none">None</button>
+        <button class="diet-btn" data-diet="vegetarian">Vegetarian</button>
+        <button class="diet-btn" data-diet="vegan">Vegan</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Food allergies</h3>
+      <div class="allergy-row">
+        <input type="text" id="allergyInput" placeholder="e.g. peanuts">
+        <button class="btn-primary" id="allergyAdd">Add</button>
+      </div>
+      <div id="allergyChips"></div>
+    </div>
+    <p class="footer-note">This profile personalizes the analysis and is saved only in this browser's local storage — nothing leaves your machine. Family sharing across devices would need a backend/account system, which isn't part of this version.</p>
+    <p class="footer-note">Local database: <span id="dbCount"></span> known ingredients/additives.</p>
+  </section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="ingredient_db.js"></script>
+<script src="analyzer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
